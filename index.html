@@ -98,6 +98,12 @@
   .back-search:hover,.back-search:focus-visible{ border-color:var(--green); color:var(--green-dk); outline:none; }
   .back-search[hidden]{ display:none; }
   .back-search .arrow{ font-size:18px; line-height:1; font-weight:400; }
+  .home-link{ height:38px; display:flex; align-items:center; gap:6px; padding:0 12px;
+              border:1px solid var(--hair); border-radius:20px; background:rgba(255,255,255,.95);
+              color:var(--ink); box-shadow:0 3px 14px rgba(20,33,31,.12); font:700 12px inherit;
+              text-decoration:none; backdrop-filter:blur(8px); }
+  .home-link:hover,.home-link:focus-visible{ border-color:var(--green); color:var(--green-dk); outline:none; }
+  .home-link .arrow{ font-size:17px; line-height:1; font-weight:400; }
   .level-pop{ position:absolute; top:45px; left:0; width:214px; padding:5px; background:#fff;
               border:1px solid var(--hair); border-radius:10px; box-shadow:0 9px 28px rgba(20,33,31,.18); }
   .level-pop[hidden]{ display:none; }
@@ -457,6 +463,8 @@
     .mapstamp .lvlname{ max-width:96px; font-size:10px; }
     .back-search{ width:34px; height:34px; justify-content:center; padding:0; }
     .back-search .label{ display:none; }
+    .home-link{ width:34px; height:34px; justify-content:center; padding:0; }
+    .home-link .label{ display:none; }
     .level-pop{ top:40px; width:205px; }
     .quickmenu{ top:8px; right:8px; }
     .quick-trigger{ height:34px; min-width:67px; }
@@ -530,6 +538,10 @@
     <button class="back-search" id="backSearch" type="button" title="Back to search" hidden>
       <span class="arrow" aria-hidden="true">&#8592;</span><span class="label">Back to search</span>
     </button>
+    <a class="home-link" id="homeLink" href="https://fishtagged.org/" title="Back to Fishtagged.org home"
+      aria-label="Back to Fishtagged.org home">
+      <span class="arrow" aria-hidden="true">&#8962;</span><span class="label">Fishtagged.org</span>
+    </a>
     <div class="level-pop" id="levelPop" hidden>
       <button type="button" id="levelOneButton" data-map-level="l1"><b>Level 1 Search</b><small>No login required</small></button>
       <button type="button" data-map-level="l2"><b>Level 2 Search</b><small>Account required</small></button>
@@ -640,7 +652,7 @@
 <script>
 const HERE = location.href.replace(/[^/]*$/,'');
 const DATA_VERSION = "20261004";
-const SITE_VERSION = "R5.6";
+const SITE_VERSION = "R5.7";
 function updateDateLabel(...versions){
   let latest="";
   versions.forEach(version=>{
@@ -796,6 +808,9 @@ let dataUpdateJob=null;
 let idleTimer=null, idleLogoutTimer=null, idleTick=null, idleDeadline=0, lastActivity=0;
 let dateLookupMatches=[];
 let demoTagTimer=null;
+function bulkExportAllowed(){
+  return LOCAL_PREVIEW || verifiedSession?.role==="superadmin";
+}
 const dmi=v=>{ const m=parseFloat(v); return isNaN(m) ? "—" :
   (units==="km" ? (m<.125 ? Math.round(m*1609.34)+" m" : (m*1.60934).toFixed(1)+" km") :
    (m<.1 ? Math.round(m*5280)+" ft" : m.toFixed(1)+" mi")); };
@@ -2659,6 +2674,9 @@ function feedbackBlock(){
 function dateLookupBlock(){
   const speciesOptions=["All",...Object.keys(META?.species||{}).filter(Boolean).sort()]
     .map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join("");
+  const downloadControl=bulkExportAllowed()
+    ? '<button id="catchDateDownload" class="secondary" type="button" disabled>Download CSV</button>'
+    : '<span class="level-note">Bulk download requires Level 3 + Data Update.</span>';
   return fold("Find catches by date and size",`<div class="date-filter">
       <label>Start date<input id="catchDateStart" type="date" aria-label="Start date"></label>
       <label>End date<input id="catchDateEnd" type="date" aria-label="End date"></label>
@@ -2669,8 +2687,7 @@ function dateLookupBlock(){
       <label>Minimum length<input id="catchSizeMin" type="number" min="0" step="0.1" inputmode="decimal" placeholder="optional"></label>
       <label>Maximum length<input id="catchSizeMax" type="number" min="0" step="0.1" inputmode="decimal" placeholder="optional"></label>
     </div>
-    <div class="date-actions"><button id="catchDateGo" type="button">Find</button>
-      <button id="catchDateDownload" class="secondary" type="button" disabled>Download CSV</button></div>
+    <div class="date-actions"><button id="catchDateGo" type="button">Find</button>${downloadControl}</div>
     <div class="level-note">Level 3 only. Date results include time of day. Date, species and size filters can be combined.</div>
     <div class="date-results" id="catchDateResults"></div>`,false);
 }
@@ -2755,6 +2772,7 @@ function runDateLookup(){
   });
 }
 function downloadDateLookup(){
+  if(!bulkExportAllowed()) return;
   if(!dateLookupMatches.length) return;
   const columns=["Tag","Status","Date and time","Species","Location","Length inches","Length cm","Length mm","Latitude","Longitude","Core notes"];
   const rows=dateLookupMatches.map(({tag,capture})=>[
@@ -2769,6 +2787,14 @@ function downloadDateLookup(){
   setTimeout(()=>URL.revokeObjectURL(link.href),0);
 }
 function adminRecordsBlock(){
+  const reportControls=bulkExportAllowed() ? `
+      <div class="report-buttons">
+        <button class="flat" id="usersReport" type="button">Download users CSV</button>
+        <button class="flat" id="accessReport" type="button">Download access CSV</button>
+        <button class="flat" id="feedbackReport" type="button">Download feedback CSV</button>
+      </div>
+      <div class="form-msg" id="reportMsg" aria-live="polite">Each download is created from the current records.</div>`
+    : '<div class="form-msg">Bulk account reports require Level 3 + Data Update.</div>';
   return fold("Account records",`
       <div id="adminOverview" class="form-msg">Loading account activity…</div>
       <div id="recentAccess" class="recent-access"></div>
@@ -2777,13 +2803,8 @@ function adminRecordsBlock(){
         <button id="refreshAccounts" type="button">Refresh</button>
       </div>
       <div id="accountList" class="account-list"><div class="form-msg">Loading users…</div></div>
-      <div class="form-msg" id="accountMsg" aria-live="polite">Level 2 is automatic after email verification. Level 3 staff can change access and delete other accounts. Level 3 + Data Update can also publish datasets. You cannot delete the account you are using.</div>
-      <div class="report-buttons">
-        <button class="flat" id="usersReport" type="button">Download users CSV</button>
-        <button class="flat" id="accessReport" type="button">Download access CSV</button>
-        <button class="flat" id="feedbackReport" type="button">Download feedback CSV</button>
-      </div>
-      <div class="form-msg" id="reportMsg" aria-live="polite">Each download is created from the current records.</div>
+      <div class="form-msg" id="accountMsg" aria-live="polite">Level 2 is automatic after email verification. Level 3 staff can change access and delete other accounts. Level 3 + Data Update can publish datasets and download bulk reports. You cannot delete the account you are using.</div>
+      ${reportControls}
     `,false);
 }
 function dataUpdateBlock(){
@@ -2942,12 +2963,15 @@ function panel(){
     return seek + selectedFish + speciesChips + hydroMenu + placesMenu + measure + weatherHTML() + astroHTML() +
       recap + numbers + spots + legendBlk + feedbackBlock();
   }
+  const exportControl=bulkExportAllowed()
+    ? '<button class="flat" id="csv" style="width:100%;margin-top:9px">Export this view (CSV)</button>'
+    : '<div class="level-note">Exact points are visible for staff review. Bulk export requires Level 3 + Data Update.</div>';
   const feed = fold("Tile feed",`<div class="ingest" style="margin-top:8px">
         source <code>${LOCAL_PREVIEW?TILE_ROOT+"/{z}/{x}/{y}.pbf":"protected Cloud Run tiles"}</code><br>
         <b>● live</b> · <span id="featN"></span> catches · layer <code>fish</code><br>
         exact point access · administrator only
       </div>
-      <button class="flat" id="csv" style="width:100%;margin-top:9px">Export this view (CSV)</button>`,false);
+      ${exportControl}`,false);
   const updater=(verifiedSession?.canUpdateData || verifiedSession?.role==="superadmin") ? dataUpdateBlock() : "";
   return seek + selectedFish + dateLookupBlock() + viewSeg + speciesChips + hydroMenu + placesMenu + measure +
     displayOptionsBlock() + weatherHTML() + astroHTML() + recap + numbers + spots + feed + legendBlk + updater +
@@ -3577,6 +3601,7 @@ async function enter(r){
 }
 
 function exportCSV(){
+  if(!bulkExportAllowed()) return;
   const head=["num","color","alpha","sp","rc","dt","spot","lng","lat","in","cm","mm","notes","tF","lvl","turb","do","cfs","airF","dewF","windMph","gustMph","pressIn","wxStation","wxTime"];
   const lines=[head.join(",")];
   for(const t of TAGS){
